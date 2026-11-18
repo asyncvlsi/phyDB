@@ -213,13 +213,25 @@ void ActPhyDBTimingAPI::BindIoPinToNet(PhydbPin io_pin, int net_id) {
   }
 }
 
+/**
+ * Whether a timer pin is a primary-input/output pseudo-pin ("pi$N" / "po$N"),
+ * named through the netlist adaptor. The adaptor exists only in Galois
+ * builds; without GaloisEDA there is no timer and so no pseudo-pin, and the
+ * unguarded body stopped a build without Galois ("'adaptor_' was not declared",
+ * Dali CircleCI job 109).
+ */
 bool ActPhyDBTimingAPI::IsPrimaryPseudoPin(void *act_pin) const {
+#if PHYDB_USE_GALOIS
   if (adaptor_ == nullptr) return false;
   const std::string name = adaptor_->getFullName4Pin(act_pin);
   const std::size_t colon = name.rfind(':');
   const std::string pin = name.substr(colon == std::string::npos ? 0
                                                                  : colon + 1);
   return pin.compare(0, 3, "pi$") == 0 || pin.compare(0, 3, "po$") == 0;
+#else
+  (void)act_pin;
+  return false;
+#endif
 }
 
 bool ActPhyDBTimingAPI::IsActComPinPtrExisting(void *act_pin) {
