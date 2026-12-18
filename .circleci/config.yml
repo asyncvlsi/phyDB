@@ -9,7 +9,7 @@ jobs:
           name: "Install ACT"
           command: |
             apt update -y
-            apt install -y build-essential git openssh-client
+            apt install -y build-essential git
             apt install -y libedit-dev zlib1g-dev m4
             DEBIAN_FRONTEND=noninteractive TZ=Etc/UTC apt install -y tzdata
             git clone https://github.com/asyncvlsi/act.git --depth 1
@@ -30,13 +30,13 @@ jobs:
             cd lefdef
             make
             make install
-      - checkout:
-          path: source
       - run:
           name: "Verify and test the triggering revision"
           command: |
             apt-get install -y cmake
+            git clone "https://github.com/${CIRCLE_PROJECT_USERNAME}/${CIRCLE_PROJECT_REPONAME}.git" source
             cd source
+            git checkout --detach "$CIRCLE_SHA1"
             git rev-parse HEAD
             test "$(git rev-parse HEAD)" = "$CIRCLE_SHA1"
             cmake -S . -B build -DBUILD_TESTING=ON -DPHYDB_ENABLE_GALOIS=OFF
