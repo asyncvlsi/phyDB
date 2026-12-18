@@ -22,3 +22,15 @@ through Galois, Boost headers may still be required by Galois public headers.
     $ make
     $ make install
 this will create a folder `phydb` under folder `$ACT_HOME/include`, and a static library `libphydb.a` under folder `$ACT_HOME/lib`.
+
+### Build and test isolation
+
+Each build directory owns its generated timing header, libraries and programs.
+Pass `-DPHYDB_ENABLE_GALOIS=OFF` for a parser-only build or let CMake detect
+timing support. Use `-DBUILD_TESTING=OFF` to omit tests and example programs.
+Run `ctest --output-on-failure` in the build directory. To stage an install
+elsewhere, set `-DCMAKE_INSTALL_PREFIX` while keeping ACT_HOME for dependencies.
+
+LEF and DEF file-open failures, Si2 reader errors and DEF output failures
+raise `std::runtime_error`. Parsing populates the database incrementally.
+After a parse failure discard that instance and load into a fresh one.

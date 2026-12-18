@@ -9,7 +9,7 @@ jobs:
           name: "Install ACT"
           command: |
             apt update -y
-            apt install -y build-essential git
+            apt install -y build-essential git openssh-client
             apt install -y libedit-dev zlib1g-dev m4
             DEBIAN_FRONTEND=noninteractive TZ=Etc/UTC apt install -y tzdata
             git clone https://github.com/asyncvlsi/act.git --depth 1
@@ -30,67 +30,23 @@ jobs:
             cd lefdef
             make
             make install
+      - checkout:
+          path: source
       - run:
-          name: "Install phyDB"
+          name: "Verify and test the triggering revision"
           command: |
-            apt install -y cmake
-            git clone https://github.com/asyncvlsi/phyDB.git --depth 1
-            cd phyDB
-            mkdir build
-            cd build
-            cmake ..
-            make install
-            export CTEST_OUTPUT_ON_FAILURE=TRUE
-            make test
-  macos11:
-    macos:
-      xcode: 11.3.0
-      # This may or may not work because it is not free to test the following commands on macOS
-    steps:
-      - run:
-          name: "Install Xcode and Homebrew"
-          command: |
-            xcode-select --install
-            xcodebuild -version
-            /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-      - run:
-          name: "Install ACT"
-          command: |
-            brew install libedit
-            brew install zlib
-            brew install m4
-            git clone https://github.com/asyncvlsi/act.git --depth 1
-            cd act
-            mkdir install
-            export VLSI_TOOLS_SRC=`pwd`
-            export ACT_HOME=$VLSI_TOOLS_SRC/install
-            echo export VLSI_TOOLS_SRC=`pwd` >> $BASH_ENV
-            echo export ACT_HOME=$VLSI_TOOLS_SRC/install >> $BASH_ENV
-            ./configure $ACT_HOME
-            ./build
-            make install
-      - run:
-          name: "Install Si2 LEF/DEF parser"
-          command: |
-            brew install bison
-            git clone https://github.com/asyncvlsi/lefdef.git --depth 1
-            cd lefdef
-            echo '$ACT_HOME' $ACT_HOME
-            make
-            make install
-      - run:
-          name: "Install phyDB"
-          command: |
-            brew install cmake
-            echo '$ACT_HOME' $ACT_HOME
-            git clone https://github.com/asyncvlsi/phyDB.git --depth 1
-            cd phyDB
-            mkdir build
-            cd build
-            cmake ..
-            make install
+            apt-get install -y cmake
+            cd source
+            git rev-parse HEAD
+            test "$(git rev-parse HEAD)" = "$CIRCLE_SHA1"
+            cmake -S . -B build -DBUILD_TESTING=ON -DPHYDB_ENABLE_GALOIS=OFF
+            cmake --build build --parallel 2
+            (cd build && ctest --output-on-failure)
+            cmake --install build
+            c++ -std=c++17 -I"$ACT_HOME/include" test/parser_recovery.cpp \
+              -L"$ACT_HOME/lib" -lphydb -llef -ldef -o build/consumer
+            (cd build && ./consumer)
 workflows:
   build:
     jobs:
       - ubuntu20
-      # - macos11
