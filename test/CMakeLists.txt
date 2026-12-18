@@ -9,3 +9,7 @@ if(PHYDB_USE_GALOIS)
   target_link_libraries(phydb_act_adaptor_test PRIVATE phydb)
   add_test(NAME phydb_act_adaptor_test COMMAND phydb_act_adaptor_test)
 endif()
+
+add_executable(phydb_parser_recovery parser_recovery.cpp)
+target_link_libraries(phydb_parser_recovery PRIVATE phydb)
+add_test(NAME phydb_parser_recovery COMMAND phydb_parser_recovery)

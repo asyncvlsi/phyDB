@@ -19,6 +19,7 @@
  *
  ******************************************************************************/
 #include "defwriter.h"
+#include <stdexcept>
 
 #include <ctime>
 
@@ -532,7 +533,7 @@ std::string GetCurrentDateTime() {
 
 void Si2WriteDef(PhyDB *phy_db_ptr, std::string const &defFileName) {
   FILE *f = fopen(defFileName.c_str(), "w");
-  PhyDBExpects(f != nullptr, "Couldn't open Write def file");
+  if (!f) throw std::runtime_error("Cannot open DEF output: " + defFileName);
   std::cout << "Writing def to " << defFileName << std::endl;
 
   defwInitCbk(f);
@@ -563,9 +564,10 @@ void Si2WriteDef(PhyDB *phy_db_ptr, std::string const &defFileName) {
   fprintf(f, "###########################\n");
 
   int res = defwWrite(f, defFileName.c_str(), (defiUserData) phy_db_ptr);
-  fclose(f);
-
-  PhyDBExpects(res == 0, "DEF Writer returns an error!");
+  const bool failed = ferror(f) != 0;
+  if (fclose(f) != 0 || failed || res != 0) {
+    throw std::runtime_error("Cannot write DEF: " + defFileName);
+  }
   std::cout << "def writing completes" << std::endl;
 }
 

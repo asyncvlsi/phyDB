@@ -21,6 +21,8 @@
 #include "lefdefparser.h"
 
 #include <algorithm>
+#include <memory>
+#include <stdexcept>
 
 #include "datatype.h"
 #include "phydb/common/logging.h"
@@ -30,7 +32,7 @@ namespace phydb {
 int getLefSite(lefrCallbackType_e type, lefiSite *site, lefiUserData data) {
   if (type != lefrSiteCbkType) {
     std::cout << "Type is not lefrSiteCbkType!" << std::endl;
-    exit(2);
+    return 1;
   }
   if (site->lefiSite::hasSize()) {
     auto *phy_db_ptr = (PhyDB *) data;
@@ -51,7 +53,8 @@ int getLefSite(lefrCallbackType_e type, lefiSite *site, lefiUserData data) {
         site->has90Symmetry()
     );
   } else {
-    PhyDBExpects(false, "SITE SIZE information not provided");
+    std::cerr << "SITE SIZE information not provided" << std::endl;
+    return 1;
   }
   return 0;
 }
@@ -59,7 +62,7 @@ int getLefSite(lefrCallbackType_e type, lefiSite *site, lefiUserData data) {
 int getLefVersion(lefrCallbackType_e type, double version, lefiUserData data) {
   if (type != lefrVersionCbkType) {
     std::cout << "Type is not lefrVersionCbkType!" << std::endl;
-    exit(2);
+    return 1;
   }
   auto *phy_db_ptr = (PhyDB *) data;
   phy_db_ptr->SetLefVersion(version);
@@ -73,7 +76,7 @@ int getLefMacrosBegin(
 ) {
   if (type != lefrMacroBeginCbkType) {
     std::cout << "Type is not lefrMacroBeginCbkType!" << std::endl;
-    exit(2);
+    return 1;
   }
   auto *phy_db_ptr = (PhyDB *) data;
   std::string tmpMacroName(str);
@@ -85,22 +88,22 @@ int getLefMacrosBegin(
 int getLefMacros(lefrCallbackType_e type, lefiMacro *macro, lefiUserData data) {
   if (type != lefrMacroCbkType) {
     std::cout << "Type is not lefrMacroCbkType!" << std::endl;
-    exit(2);
+    return 1;
   }
 
   double originX = macro->originX();
   double originY = macro->originY();
-  PhyDBExpects(
-      (originX == 0) && (originY == 0),
-      "Nonzero origin is not supported, macro: " << macro->name()
-  );
+  if (originX != 0 || originY != 0) {
+    std::cerr << "Nonzero origin is not supported, macro: " << macro->name() << std::endl;
+    return 1;
+  }
   double sizeX = macro->sizeX();
   double sizeY = macro->sizeY();
 
-  PhyDBExpects(
-      macro->hasClass(),
-      "Macro has no class?" + std::string(macro->name())
-  );
+  if (!macro->hasClass()) {
+    std::cerr << "Macro has no class?" + std::string(macro->name()) << std::endl;
+    return 1;
+  }
   std::string str_macro_class(macro->macroClass());
   MacroClass macro_class = StrToMacroClass(str_macro_class);
 
@@ -126,7 +129,7 @@ int getLefMacrosEnd(
 ) {
   if (type != lefrMacroEndCbkType) {
     std::cout << "Type is not lefrMacroEndCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
   return 0;
 }
@@ -134,7 +137,7 @@ int getLefMacrosEnd(
 int getLefUnits(lefrCallbackType_e type, lefiUnits *units, lefiUserData data) {
   if (type != lefrUnitsCbkType) {
     std::cout << "Type is not lefrUnitsCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
   auto *phy_db_ptr = (PhyDB *) data;
 
@@ -151,7 +154,7 @@ int getLefManufacturingGrid(
 ) {
   if (type != lefrManufacturingCbkType) {
     std::cout << "Type is not lefrManufacturingCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
   auto *phy_db_ptr = (PhyDB *) data;
   phy_db_ptr->SetManufacturingGrid(number);
@@ -162,7 +165,7 @@ int getLefPins(lefrCallbackType_e type, lefiPin *pin, lefiUserData data) {
   auto *phy_db_ptr = (PhyDB *) data;
   if (type != lefrPinCbkType) {
     std::cout << "Type is not lefrPinCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
 
   // last macro
@@ -179,8 +182,9 @@ int getLefPins(lefrCallbackType_e type, lefiPin *pin, lefiUserData data) {
 
   int numPorts = pin->numPorts();
   if (numPorts <= 0) {
-    PhyDBExpects(false, "No physical ports? Macro: " +
-        last_macro.GetName() + ", pin: " + pin_name);
+    std::cerr << "No physical ports? Macro: " +
+        last_macro.GetName() + ", pin: " + pin_name << std::endl;
+    return 1;
   }
 
   for (int i = 0; i < numPorts; ++i) {
@@ -196,7 +200,10 @@ int getLefPins(lefrCallbackType_e type, lefiPin *pin, lefiUserData data) {
         double y1 = pin->port(i)->getRect(j)->yl;
         double x2 = pin->port(i)->getRect(j)->xh;
         double y2 = pin->port(i)->getRect(j)->yh;
-        PhyDBExpects(layer_rect_ptr != nullptr, "unexpected error");
+        if (layer_rect_ptr == nullptr) {
+          std::cerr << "unexpected error" << std::endl;
+          return 1;
+        }
         layer_rect_ptr->AddRect(
             std::min(x1, x2),
             std::min(y1, y2),
@@ -220,7 +227,7 @@ int getLefObs(
 
   if (type != lefrObstructionCbkType) {
     std::cout << "Type is not lefrObstructionCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
   auto *phy_db_ptr = (PhyDB *) data;
   Macro &last_macro =
@@ -245,8 +252,10 @@ int getLefObs(
       double y1 = geometry->getRect(i)->yl;
       double x2 = geometry->getRect(i)->xh;
       double y2 = geometry->getRect(i)->yh;
-      PhyDBExpects(layer_rect_ptr != nullptr,
-                   "unexpected error in getLefObs()");
+      if (layer_rect_ptr == nullptr) {
+        std::cerr << "unexpected error in getLefObs()" << std::endl;
+        return 1;
+      }
       layer_rect_ptr->AddRect(
           std::min(x1, x2),
           std::min(y1, y2),
@@ -290,7 +299,7 @@ int getLefCornerSpacing(PhyDB *phy_db_ptr, const std::string &stringProp) {
 int getLefLayers(lefrCallbackType_e type, lefiLayer *layer, lefiUserData data) {
   if (type != lefrLayerCbkType) {
     std::cout << "Type is not lefrLayerCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
 
   auto *phy_db_ptr = (PhyDB *) data;
@@ -406,7 +415,6 @@ int getLefLayers(lefrCallbackType_e type, lefiLayer *layer, lefiUserData data) {
         }
       } else {
         std::cout << "ignore unsupported spacing table!" << std::endl;
-        //exit(1);
       }
     }
 
@@ -443,7 +451,7 @@ int getLefLayers(lefrCallbackType_e type, lefiLayer *layer, lefiUserData data) {
 int getLefVias(lefrCallbackType_e type, lefiVia *via, lefiUserData data) {
   if (type != lefrViaCbkType) {
     std::cout << "Type is not lefrViaCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
 
   auto *phy_db_ptr = (PhyDB *) data;
@@ -457,7 +465,7 @@ int getLefVias(lefrCallbackType_e type, lefiVia *via, lefiUserData data) {
   if (via->numLayers() != 3) {
     std::cout << "Error: unsupported via (via layers != 3) " << via->name()
               << std::endl;
-    exit(1);
+    return 1;
   }
   std::string layer_name[3];
   std::vector<Rect2D<double>> rects[3];
@@ -490,7 +498,7 @@ int getLefViaRuleGenerates(lefrCallbackType_e type,
 
   if (type != lefrViaRuleCbkType) {
     std::cout << "Type is not lefrViaRuleCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
 
   std::string name = viaRule->name();
@@ -506,7 +514,7 @@ int getLefViaRuleGenerates(lefrCallbackType_e type,
 
   if (viaRule->numLayers() != 3) {
     std::cout << "Error: unsupported via" << std::endl;
-    exit(1);
+    return 1;
   }
   ViaRuleGenerateLayer layer[3];
 
@@ -554,7 +562,7 @@ int getDefDesign(defrCallbackType_e type, const char *str, defiUserData data) {
 int getDefRow(defrCallbackType_e type, defiRow *row, defiUserData data) {
   if ((type != defrRowCbkType)) {
     std::cout << "Type is not defrRowCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
   auto *phy_db_ptr = (PhyDB *) data;
 
@@ -595,13 +603,12 @@ int getDefString(defrCallbackType_e type, const char *str, defiUserData data) {
 int getDefVoid(defrCallbackType_e type, void *variable, defiUserData data) {
   if ((type != defrDesignEndCbkType)) {
     std::cout << "Type is not defrDesignEndCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
   return 0;
 }
 
 void getMaxAndMin(int number_of_points, const int *series, int &min, int &max) {
-  PhyDBExpects(number_of_points > 0, "number of points is no more than 0?");
   max = series[0];
   min = series[0];
   for (int i = 1; i < number_of_points; ++i) {
@@ -614,7 +621,7 @@ int getDefDieArea(defrCallbackType_e type, defiBox *box, defiUserData data) {
   auto *phy_db_ptr = (PhyDB *) data;
   if ((type != defrDieAreaCbkType)) {
     std::cout << "Type is not defrDieAreaCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
   defiPoints polygon_points = box->getPoint();
   int num_points = polygon_points.numPoints;
@@ -623,6 +630,7 @@ int getDefDieArea(defrCallbackType_e type, defiBox *box, defiUserData data) {
     // the edges of the polygon must be parallel to the x or y-axis (45-degree shapes are not
     // allowed), and the last point is connected to the first point.
     int lower_x, lower_y, upper_x, upper_y;
+    if (num_points <= 0) return 1;
     getMaxAndMin(num_points, polygon_points.x, lower_x, upper_x);
     getMaxAndMin(num_points, polygon_points.y, lower_y, upper_y);
     phy_db_ptr->SetDieArea(lower_x, lower_y, upper_x, upper_y);
@@ -644,7 +652,7 @@ int getDefDieArea(defrCallbackType_e type, defiBox *box, defiUserData data) {
 int getDefUnits(defrCallbackType_e type, double number, defiUserData data) {
   if ((type != defrUnitsCbkType)) {
     std::cout << "Type is not defrUnitsCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
   auto *phy_db_ptr = (PhyDB *) data;
   phy_db_ptr->SetUnitsDistanceMicrons(number);
@@ -654,7 +662,7 @@ int getDefUnits(defrCallbackType_e type, double number, defiUserData data) {
 int getDefTracks(defrCallbackType_e type, defiTrack *track, defiUserData data) {
   if ((type != defrTrackCbkType)) {
     std::cout << "Type is not defrTrackCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
 
   auto *phy_db_ptr = (PhyDB *) data;
@@ -696,7 +704,8 @@ int getDefCountNumber(defrCallbackType_e type, int num, defiUserData data) {
     }
     default : {
       name = "BOGUS";
-      PhyDBExpects(false, "Unsupported count types: BOGUS");
+      std::cerr << "Unsupported count types: BOGUS" << std::endl;
+      return 1;
     }
   }
   return 0;
@@ -709,7 +718,7 @@ int getDefComponents(
 ) {
   if (type != defrComponentCbkType) {
     std::cout << "Type is not defrComponentCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
 
   std::string comp_name(comp->id());
@@ -745,8 +754,10 @@ int getDefComponents(
 
   auto *phy_db_ptr = (PhyDB *) data;
   Macro *macro_ptr = phy_db_ptr->GetMacroPtr(macro_name);
-  PhyDBExpects(macro_ptr != nullptr,
-               "Cannot find " + macro_name + " in PhyDB");
+  if (macro_ptr == nullptr) {
+    std::cerr << "Cannot find " + macro_name + " in PhyDB" << std::endl;
+    return 1;
+  }
   phy_db_ptr->AddComponent(
       comp_name,
       macro_ptr,
@@ -762,7 +773,7 @@ int getDefComponents(
 int getDefIOPins(defrCallbackType_e type, defiPin *pin, defiUserData data) {
   if (type != defrPinCbkType) {
     std::cout << "Type is not defrPinCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
 
   std::string iopin_name(pin->pinName());
@@ -810,7 +821,7 @@ int getDefIOPins(defrCallbackType_e type, defiPin *pin, defiUserData data) {
 
   if (pin->hasPort()) {
     std::cout << "Error: multiple pin ports existing in DEF" << std::endl;
-    exit(1);
+    return 1;
   } else {
     for (int i = 0; i < pin->numLayer(); ++i) {
       int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
@@ -833,7 +844,7 @@ int getDefIOPins(defrCallbackType_e type, defiPin *pin, defiUserData data) {
 int getDefNets(defrCallbackType_e type, defiNet *net, defiUserData data) {
   if (type != defrNetCbkType) {
     std::cout << "Type is not defrNetCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
   auto *phy_db_ptr = (PhyDB *) data;
 
@@ -857,7 +868,7 @@ int getDefSNets(defrCallbackType_e type, defiNet *net, defiUserData data) {
 
   if (type != defrSNetCbkType) {
     std::cout << "Type is not defr(S)NetCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
   auto *phy_db_ptr = (PhyDB *) data;
   std::string name = net->name();
@@ -956,7 +967,7 @@ int getDefSNets(defrCallbackType_e type, defiNet *net, defiUserData data) {
 int getDefVias(defrCallbackType_e type, defiVia *via, defiUserData data) {
   if ((type != defrViaCbkType)) {
     std::cout << "Type is not defrViaCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
 
   auto *phy_db_ptr = (PhyDB *) data;
@@ -1025,7 +1036,7 @@ int getDefVias(defrCallbackType_e type, defiVia *via, defiUserData data) {
   {
     if (via->numPolygons()) {
       std::cout << "Error: unsupport polygon in def via" << std::endl;
-      exit(1);
+      return 1;
     }
     char *layer_name_;
     int xl;
@@ -1052,7 +1063,7 @@ int getDefGcellGrid(
 ) {
   if ((type != defrGcellGridCbkType)) {
     std::cout << "Type is not defrGcellGridCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
   auto *phy_db_ptr = (PhyDB *) data;
   auto dir_str = std::string(gcellGrid->macro());
@@ -1069,7 +1080,7 @@ int getDefGcellGrid(
 int getDefVersion(defrCallbackType_e type, double version, defiUserData data) {
   if ((type != defrVersionCbkType)) {
     std::cout << "Type is not defrVersionCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
   ((PhyDB *) data)->SetDefVersion(version);
   return 0;
@@ -1080,10 +1091,15 @@ int getDefBlockageStart(
     int num,
     defiUserData data
 ) {
-  PhyDBExpects(type == defrBlockageStartCbkType,
-               "Type is not defrBlockageStartCbkType!");
+  if (type != defrBlockageStartCbkType) {
+    std::cerr << "Type is not defrBlockageStartCbkType!" << std::endl;
+    return 1;
+  }
   auto *phy_db_ptr = (PhyDB *) data;
-  PhyDBExpects(num >= 0, "Negative number of blockages?");
+  if (num < 0) {
+    std::cerr << "Negative number of blockages?" << std::endl;
+    return 1;
+  }
   phy_db_ptr->SetBlockageCount(num);
   return 0;
 }
@@ -1093,14 +1109,20 @@ int getDefBlockage(
     defiBlockage *defi_blockage,
     defiUserData data
 ) {
-  PhyDBExpects(type == defrBlockageCbkType, "Type is not defrBlockageCbkType!");
+  if (type != defrBlockageCbkType) {
+    std::cerr << "Type is not defrBlockageCbkType!" << std::endl;
+    return 1;
+  }
   auto *phydb_ptr = (PhyDB *) data;
   Blockage *blockage = phydb_ptr->AddBlockage();
 
   if (defi_blockage->hasLayer()) {
     std::string layer_name(defi_blockage->layerName());
     Layer *layer_ptr = phydb_ptr->GetLayerPtr(layer_name);
-    PhyDBExpects(layer_ptr != nullptr, "Cannot find layer: " + layer_name);
+    if (layer_ptr == nullptr) {
+      std::cerr << "Cannot find layer: " + layer_name << std::endl;
+      return 1;
+    }
     blockage->SetLayer(layer_ptr);
 
     if (defi_blockage->hasSlots()) {
@@ -1118,7 +1140,10 @@ int getDefBlockage(
     if (defi_blockage->hasComponent()) {
       std::string comp_name(defi_blockage->layerComponentName());
       Component *comp_ptr = phydb_ptr->GetComponentPtr(comp_name);
-      PhyDBExpects(comp_ptr != nullptr, "Cannot find component: " + comp_name);
+      if (comp_ptr == nullptr) {
+        std::cerr << "Cannot find component: " + comp_name << std::endl;
+        return 1;
+      }
       blockage->SetComponent(comp_ptr);
     }
     if (defi_blockage->hasSpacing()) {
@@ -1144,11 +1169,15 @@ int getDefBlockage(
     if (defi_blockage->hasComponent()) {
       std::string comp_name(defi_blockage->placementComponentName());
       Component *comp_ptr = phydb_ptr->GetComponentPtr(comp_name);
-      PhyDBExpects(comp_ptr != nullptr, "Cannot find component: " + comp_name);
+      if (comp_ptr == nullptr) {
+        std::cerr << "Cannot find component: " + comp_name << std::endl;
+        return 1;
+      }
       blockage->SetComponent(comp_ptr);
     }
   } else {
-    PhyDBExpects(false, "This blockage has no layer and placement?");
+    std::cerr << "This blockage has no layer and placement?" << std::endl;
+    return 1;
   }
 
   int num_rects = defi_blockage->numRectangles();
@@ -1179,7 +1208,7 @@ int getDefBusBit(
 ) {
   if ((type != defrBusBitCbkType)) {
     std::cout << "Type is not defrBusBitCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
   auto *phy_db_ptr = (PhyDB *) data;
   std::string bus_bit_char(BusBit);
@@ -1194,7 +1223,7 @@ int getDefDivider(
 ) {
   if ((type != defrDividerCbkType)) {
     std::cout << "Type is not defrDividerCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
   auto *phy_db_ptr = (PhyDB *) data;
   std::string divider_chars(divider);
@@ -1202,9 +1231,30 @@ int getDefDivider(
   return 0;
 }
 
+namespace {
+using InputFile = std::unique_ptr<FILE, decltype(&fclose)>;
+
+InputFile OpenInput(const std::string &name) {
+  InputFile file(fopen(name.c_str(), "r"), fclose);
+  if (!file) {
+    throw std::runtime_error("Cannot open input file: " + name);
+  }
+  return file;
+}
+
+// Return errors through the Si2 callback interface. Only report exceptions
+// to the caller after control has returned from the parser.
+void ReadDefStream(FILE *file, const std::string &name, PhyDB *db) {
+  const int status = defrRead(file, name.c_str(), db, 1);
+  defrClear();
+  if (status != 0) {
+    throw std::runtime_error("Cannot parse DEF: " + name);
+  }
+}
+}  // namespace
+
 void Si2ReadLef(PhyDB *phy_db_ptr, std::string const &lef_file_name) {
-  FILE *f;
-  int res;
+  auto file = OpenInput(lef_file_name);
 
   lefrInitSession(1);
 
@@ -1223,24 +1273,15 @@ void Si2ReadLef(PhyDB *phy_db_ptr, std::string const &lef_file_name) {
   lefrSetViaCbk(getLefVias);
   lefrSetViaRuleCbk(getLefViaRuleGenerates);
 
-  if ((f = fopen(lef_file_name.c_str(), "r")) == nullptr) {
-    std::cout << "Couldn't open lef file" << std::endl;
-    exit(2);
-  }
-
-  res = lefrRead(f, lef_file_name.c_str(), (lefiUserData) phy_db_ptr);
-  if (res != 0) {
-    std::cout << "LEF parser returns an error!" << std::endl;
-    exit(2);
-  }
-  fclose(f);
-
+  const int status = lefrRead(file.get(), lef_file_name.c_str(), phy_db_ptr);
   lefrClear();
+  if (status != 0) {
+    throw std::runtime_error("Cannot parse LEF: " + lef_file_name);
+  }
 }
 
 void Si2ReadDef(PhyDB *phy_db_ptr, std::string const &def_file_name) {
-  FILE *f;
-  int res;
+  auto file = OpenInput(def_file_name);
 
   defrInit();
   defrReset();
@@ -1277,19 +1318,7 @@ void Si2ReadDef(PhyDB *phy_db_ptr, std::string const &def_file_name) {
   defrSetViaCbk(getDefVias);
   defrSetGcellGridCbk(getDefGcellGrid);
 
-  if ((f = fopen(def_file_name.c_str(), "r")) == 0) {
-    std::cout << "Couldn't open def file" << std::endl;
-    exit(2);
-  }
-
-  res = defrRead(f, def_file_name.c_str(), (defiUserData) phy_db_ptr, 1);
-  if (res != 0) {
-    std::cout << "DEF parser returns an error!" << std::endl;
-    exit(2);
-  }
-  fclose(f);
-
-  defrClear();
+  ReadDefStream(file.get(), def_file_name, phy_db_ptr);
 }
 
 /**
@@ -1304,17 +1333,17 @@ void Si2ReadDef(PhyDB *phy_db_ptr, std::string const &def_file_name) {
 int CheckDefUnits(defrCallbackType_e type, double number, defiUserData data) {
   if ((type != defrUnitsCbkType)) {
     std::cout << "Type is not defrUnitsCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
 
   auto *phy_db_ptr = (PhyDB *) data;
 
   int cur_unit = (int) number;
   int existing_unit = phy_db_ptr->GetDesignPtr()->GetUnitsDistanceMicrons();
-  PhyDBExpects(
-      cur_unit == existing_unit,
-      "UNITS DISTANCE MICRONS is not supposed to be changed in the placed DEF file"
-  );
+  if (cur_unit != existing_unit) {
+    std::cerr << "UNITS DISTANCE MICRONS is not supposed to be changed in the placed DEF file" << std::endl;
+    return 1;
+  }
 
   return 0;
 }
@@ -1333,7 +1362,7 @@ int LoadDefComponentLoc(defrCallbackType_e type,
                         defiUserData data) {
   if ((type != defrComponentCbkType)) {
     std::cout << "Type is not defrComponentCbkType!" << std::endl;
-    exit(1);
+    return 1;
   }
 
   std::string comp_name(comp->id());
@@ -1360,8 +1389,10 @@ int LoadDefComponentLoc(defrCallbackType_e type,
   std::string orient(comp->placementOrientStr());
 
   auto *phy_db_ptr = (PhyDB *) data;
-  PhyDBExpects(phy_db_ptr->IsComponentExisting(comp_name),
-               "Component " + comp_name + " is not in PhyDB database");
+  if (!phy_db_ptr->IsComponentExisting(comp_name)) {
+    std::cerr << "Component " + comp_name + " is not in PhyDB database" << std::endl;
+    return 1;
+  }
   Component *comp_ptr = phy_db_ptr->GetComponentPtr(comp_name);
   comp_ptr->SetLocation(llx, lly);
   comp_ptr->SetOrientation(StrToCompOrient(orient));
@@ -1380,8 +1411,7 @@ int LoadDefComponentLoc(defrCallbackType_e type,
  * @return void.
  */
 void Si2LoadPlacedDef(PhyDB *phy_db_ptr, std::string const &def_file_name) {
-  FILE *f;
-  int res;
+  auto file = OpenInput(def_file_name);
 
   defrInit();
   defrReset();
@@ -1395,19 +1425,7 @@ void Si2LoadPlacedDef(PhyDB *phy_db_ptr, std::string const &def_file_name) {
   defrSetComponentStartCbk(getDefCountNumber);
   defrSetComponentCbk(LoadDefComponentLoc);
 
-  if ((f = fopen(def_file_name.c_str(), "r")) == nullptr) {
-    std::cout << "Couldn't open def file" << std::endl;
-    exit(2);
-  }
-
-  res = defrRead(f, def_file_name.c_str(), (defiUserData) phy_db_ptr, 1);
-  if (res != 0) {
-    std::cout << "DEF parser returns an error!" << std::endl;
-    exit(2);
-  }
-  fclose(f);
-
-  defrClear();
+  ReadDefStream(file.get(), def_file_name, phy_db_ptr);
 }
 
 }

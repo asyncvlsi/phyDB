@@ -238,6 +238,10 @@ class PhyDB {
    * The following APIs are for file IO
    * ************************************************/
 
+  /** LEF/DEF open and parser failures raise std::runtime_error. Si2 callbacks
+   * populate the database incrementally. Discard the database on a failed
+   * parse, including a failed location override, before loading a new design.
+   */
   void ReadLef(std::string const &lef_file_name);
   void ReadDef(std::string const &def_file_name);
   void OverrideComponentLocsFromDef(std::string const &def_file_name);
