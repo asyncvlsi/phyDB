@@ -59,7 +59,3 @@ if(Galois_FOUND)
 else()
     set(PHYDB_USE_GALOIS 0)
 endif()
-configure_file(
-    ${CMAKE_CURRENT_SOURCE_DIR}/phydb/timing/config.h.in
-    ${CMAKE_CURRENT_SOURCE_DIR}/phydb/timing/config.h
-)

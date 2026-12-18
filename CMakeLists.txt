@@ -5,7 +5,7 @@ project(
     LANGUAGES CXX
 )
 
-enable_testing()
+include(CTest)
 
 if(POLICY CMP0167)
     cmake_policy(SET CMP0167 NEW)
@@ -13,7 +13,7 @@ endif()
 
 set(CMAKE_CXX_STANDARD 17)
 
-include_directories(${CMAKE_CURRENT_SOURCE_DIR})
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Add sub-cmake files to the search path
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -27,106 +27,83 @@ if(DEFINED ENV{ACT_HOME})
 else()
     message(FATAL_ERROR "Environment variable ACT_HOME is not found")
 endif()
-include_directories($ENV{ACT_HOME}/include)
-link_directories($ENV{ACT_HOME}/lib)
-find_library(LEF_LIBRARY NAMES lef PATHS $ENV{ACT_HOME}/lib REQUIRED)
-message(STATUS "Found liblef.a: " ${LEF_LIBRARY})
-find_library(DEF_LIBRARY NAMES def PATHS $ENV{ACT_HOME}/lib REQUIRED)
-message(STATUS "Found libdef.a: " ${DEF_LIBRARY})
+find_library(LEF_LIBRARY NAMES lef HINTS "$ENV{ACT_HOME}/lib")
+find_library(DEF_LIBRARY NAMES def HINTS "$ENV{ACT_HOME}/lib")
+if(NOT LEF_LIBRARY OR NOT DEF_LIBRARY)
+  message(FATAL_ERROR "Install the Si2 LEF and DEF libraries under ACT_HOME")
+endif()
 
-# Find galois_eda and configure the config.h header file
-include(cmake/FindGaloisEDA.cmake)
+option(PHYDB_ENABLE_GALOIS "Detect optional timing support" ON)
+set(PHYDB_USE_GALOIS 0)
+if(PHYDB_ENABLE_GALOIS)
+  include(cmake/FindGaloisEDA.cmake)
+endif()
+configure_file(phydb/timing/config.h.in
+               "${CMAKE_CURRENT_BINARY_DIR}/phydb/timing/config.h")
+
+if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build configuration" FORCE)
+endif()
+if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+  set(CMAKE_INSTALL_PREFIX "$ENV{ACT_HOME}" CACHE PATH "Installation prefix" FORCE)
+endif()
+
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/lib")
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
+add_library(phydb STATIC
+    phydb/adjacentcutspacing.cpp
+    phydb/blockage.cpp
+    phydb/clustercol.cpp
+    phydb/common/helper.cpp
+    phydb/common/logging.cpp
+    phydb/component.cpp
+    phydb/datatype.cpp
+    phydb/defwriter.cpp
+    phydb/design.cpp
+    phydb/enumtypes.cpp
+    phydb/gcellgrid.cpp
+    phydb/iopin.cpp
+    phydb/layer.cpp
+    phydb/lefdefparser.cpp
+    phydb/lefvia.cpp
+    phydb/macro.cpp
+    phydb/net.cpp
+    phydb/obs.cpp
+    phydb/phydb.cpp
+    phydb/pin.cpp
+    phydb/row.cpp
+    phydb/site.cpp
+    phydb/snet.cpp
+    phydb/spacingtable.cpp
+    phydb/spacingtableinfluence.cpp
+    phydb/specialmacrorectlayout.cpp
+    phydb/stats.cpp
+    phydb/tech.cpp
+    phydb/timing/actphydbtimingapi.cpp
+    phydb/timing/techconfig.cpp
+    phydb/timing/techconfigparser.cpp
+    phydb/track.cpp
+    phydb/viarulegenerate.cpp
+)
+set_target_properties(phydb PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(phydb PRIVATE
+    -Wall -Wextra -Wshadow -Wnon-virtual-dtor -Werror=return-type -pedantic)
+target_include_directories(phydb PUBLIC
+    "${CMAKE_CURRENT_BINARY_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+    "$ENV{ACT_HOME}/include")
+target_link_libraries(phydb PUBLIC ${LEF_LIBRARY} ${DEF_LIBRARY})
 if(PHYDB_USE_GALOIS)
-  include_directories(${Boost_INCLUDE_DIRS})
+  target_link_libraries(phydb PUBLIC ${Galois_LIBRARIES}
+                        Boost::serialization Boost::iostreams Threads::Threads)
 endif()
 
-# Set a default build type if none was specified
-set(default_build_type "RELEASE")
-if(NOT CMAKE_BUILD_TYPE)
-    message(STATUS "Setting build type to '${default_build_type}' as none was specified.")
-    set(CMAKE_BUILD_TYPE "${default_build_type}")
-    set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS "DEBUG" "RELEASE")
+if(BUILD_TESTING)
+  add_subdirectory(test)
 endif()
 
-# Set compilation flags
-add_compile_options(
-    -Wall
-    -Wextra
-    -Wshadow
-    -Wnon-virtual-dtor
-    -Werror=return-type
-    -pedantic
-)
-set(CMAKE_CXX_FLAGS_DEBUG "-O3 -g -fPIC")
-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG -fPIC")
-
-# Set the output directory of static libraries
-set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/lib)
-
-# Set the output directory of executables
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/bin)
-
-file(
-    GLOB_RECURSE SOURCES
-    phydb/*.cpp
-)
-add_subdirectory(test)
-
-# Create the core library--phydb
-add_library(
-    phydb
-    STATIC
-    ${SOURCES}
-)
-if(PHYDB_USE_GALOIS)
-target_link_libraries(
-    phydb
-    ${LEF_LIBRARY} ${DEF_LIBRARY}
-    ${Boost_LIBRARIES}
-    ${Galois_LIBRARIES}
-    ${CMAKE_THREAD_LIBS_INIT}
-)
-else()
-target_link_libraries(
-    phydb
-    ${LEF_LIBRARY} ${DEF_LIBRARY}
-    ${Galois_LIBRARIES}
-)
-endif()
-
-add_executable(PhyDB_test test/test.cpp)
-target_link_libraries(PhyDB_test PRIVATE phydb)
-
-add_executable(parser_test test/test_parser.cpp)
-target_link_libraries(parser_test PRIVATE phydb)
-
-if(PHYDB_USE_GALOIS)
-  add_executable(phydb_act_adaptor_test test/test_act_adaptor.cpp)
-  target_link_libraries(phydb_act_adaptor_test PRIVATE phydb)
-  add_test(NAME phydb_act_adaptor_test COMMAND phydb_act_adaptor_test)
-endif()
-
-############################################################################
-# Specify the installation directory: ${ACT_HOME}
-############################################################################
-message(STATUS "Changing Installation directory to $ACT_HOME")
-set(CMAKE_INSTALL_PREFIX $ENV{ACT_HOME} CACHE PATH "installation path" FORCE)
-message(STATUS "Current installation directory: " ${CMAKE_INSTALL_PREFIX})
-
-############################################################################
-# Install header files
-############################################################################
-install(
-    DIRECTORY phydb/
-    DESTINATION include/phydb
-    FILES_MATCHING
-    PATTERN "*.h"
-)
-
-############################################################################
-# Install library
-############################################################################
-install(
-    TARGETS phydb
-    DESTINATION lib
-)
+install(DIRECTORY phydb/ DESTINATION include/phydb
+        FILES_MATCHING PATTERN "*.h" PATTERN "timing/config.h" EXCLUDE)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/phydb/timing/config.h"
+        DESTINATION include/phydb/timing)
+install(TARGETS phydb DESTINATION lib)

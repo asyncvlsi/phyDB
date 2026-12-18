@@ -25,7 +25,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "config.h"
+#include "phydb/timing/config.h"
 #include "phydb/common/hash.h"
 
 #if PHYDB_USE_GALOIS
